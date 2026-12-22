@@ -39,6 +39,7 @@ export default function SheetView({
     );
     return todayTopic ? { [todayTopic.id]: true } : { [schedule[0]?.id]: true };
   });
+  const [expandedSubs, setExpandedSubs] = useState({});
 
   const [noteModal, setNoteModal] = useState(null); // { problemId, title, text }
   const [solutionModal, setSolutionModal] = useState(null); // problem object
@@ -89,6 +90,10 @@ export default function SheetView({
 
   const toggleTopic = (id) => {
     setExpandedTopics((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleSub = (key) => {
+    setExpandedSubs((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   const jumpToToday = () => {
@@ -357,172 +362,269 @@ export default function SheetView({
                 </div>
               </button>
 
-              {isOpen && (
-                <div className="problem-table-wrap">
-                  <table className="problem-table">
-                    <thead>
-                      <tr>
-                        <th style={{ width: 54 }}>Done</th>
-                        <th>Problem (Direct LC / GFG Link)</th>
-                        <th style={{ width: 100 }}>Video</th>
-                        <th style={{ width: 95 }}>Blog</th>
-                        <th style={{ width: 105 }}>C++ Sol</th>
-                        <th style={{ width: 95 }}>Difficulty</th>
-                        <th style={{ width: 80 }}>Bookmark</th>
-                        <th style={{ width: 80 }}>Notes</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filtered.map((p) => {
-                        const st = progress[p.id] || {};
-                        return (
-                          <tr key={p.id} className={st.solved ? 'row-solved' : ''}>
-                            <td>
-                              <button
-                                className={`check-btn ${st.solved ? 'checked' : ''}`}
-                                onClick={() => onToggleSolve(p.id)}
-                                aria-label={`Mark ${p.title} solved`}
-                              >
-                                {st.solved && <Check size={14} strokeWidth={3} />}
-                              </button>
-                            </td>
-                            <td>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                <a
-                                  href={p.practiceLink}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  style={{ fontWeight: 600 }}
-                                  className="problem-title-link"
-                                >
-                                  {p.title}
-                                </a>
-                                {p.lcLink && (
-                                  <a
-                                    href={p.lcLink}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="link-pill lc"
-                                    style={{ padding: '2px 7px', fontSize: '0.7rem' }}
-                                  >
-                                    LC <ExternalLink size={10} />
-                                  </a>
-                                )}
-                                {p.gfgLink && (
-                                  <a
-                                    href={p.gfgLink}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="link-pill lc"
-                                    style={{ padding: '2px 7px', fontSize: '0.7rem' }}
-                                  >
-                                    GFG <ExternalLink size={10} />
-                                  </a>
-                                )}
-                                {!p.lcLink && !p.gfgLink && (
-                                  <a
-                                    href={p.practiceLink}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="link-pill lc"
-                                    style={{ padding: '2px 7px', fontSize: '0.7rem' }}
-                                  >
-                                    {p.platform} <ExternalLink size={10} />
-                                  </a>
-                                )}
-                              </div>
-                              <div
+              {isOpen && (() => {
+                const subGroups = [];
+                const subIndex = new Map();
+                for (const item of filtered) {
+                  const sName = item.subtopic || 'General';
+                  if (!subIndex.has(sName)) {
+                    subIndex.set(sName, subGroups.length);
+                    subGroups.push({ name: sName, items: [] });
+                  }
+                  subGroups[subIndex.get(sName)].items.push(item);
+                }
+
+                const hasFilter = Boolean(
+                  search.trim() || diffFilter !== 'All' || statusFilter !== 'All'
+                );
+
+                return (
+                  <div className="subtopic-list">
+                    {subGroups.map((sg, sIdx) => {
+                      const subKey = `${topic.id}::${sg.name}`;
+                      const subSolved = sg.items.filter(
+                        (p) => progress[p.id]?.solved
+                      ).length;
+                      const subPct = sg.items.length
+                        ? Math.round((subSolved / sg.items.length) * 100)
+                        : 0;
+                      const isSubOpen =
+                        hasFilter ||
+                        (expandedSubs[subKey] !== undefined
+                          ? expandedSubs[subKey]
+                          : sIdx === 0);
+
+                      return (
+                        <div className="subtopic-card" key={subKey}>
+                          <button
+                            className="subtopic-header"
+                            onClick={() => toggleSub(subKey)}
+                          >
+                            <div className="subtopic-title">
+                              {isSubOpen ? (
+                                <ChevronDown size={16} />
+                              ) : (
+                                <ChevronRight size={16} />
+                              )}
+                              <span>{sg.name}</span>
+                            </div>
+
+                            <div className="topic-meta">
+                              <span
                                 style={{
-                                  fontSize: '0.75rem',
+                                  fontSize: '0.8rem',
+                                  fontWeight: 700,
                                   color: 'var(--text-muted)',
                                 }}
                               >
-                                {p.subtopic}
-                              </div>
-                            </td>
-                            <td>
-                              <a
-                                href={p.ytLink}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="link-pill yt"
-                              >
-                                <Youtube size={14} /> Video
-                              </a>
-                            </td>
-                            <td>
-                              <a
-                                href={
-                                  p.blogLink ||
-                                  `https://takeuforward.org/?s=${encodeURIComponent(
-                                    p.title
-                                  )}`
-                                }
-                                target="_blank"
-                                rel="noreferrer"
-                                className="link-pill blog"
-                              >
-                                <BookOpen size={13} /> Blog
-                              </a>
-                            </td>
-                            <td>
-                              <button
-                                className="icon-btn"
-                                style={{ padding: '5px 9px', fontSize: '0.78rem' }}
-                                onClick={() => {
-                                  setCopied(false);
-                                  setSolutionModal(p);
-                                }}
-                              >
-                                <Code2 size={13} /> C++
-                              </button>
-                            </td>
-                            <td>
-                              <span
-                                className={`badge badge-${p.difficulty.toLowerCase()}`}
-                              >
-                                {p.difficulty}
+                                {subSolved}/{sg.items.length}
                               </span>
-                            </td>
-                            <td>
-                              <button
-                                className={`star-btn ${st.revision ? 'active' : ''}`}
-                                onClick={() => onToggleRevision(p.id)}
-                                title="Mark for revision"
-                              >
-                                <Star
-                                  size={18}
-                                  fill={st.revision ? '#fbbf24' : 'none'}
+                              <div className="mini-progress" style={{ width: 84 }}>
+                                <div
+                                  className="progress-fill green"
+                                  style={{ width: `${subPct}%` }}
                                 />
-                              </button>
-                            </td>
-                            <td>
-                              <button
-                                className="icon-btn"
-                                style={{
-                                  padding: '5px 9px',
-                                  fontSize: '0.78rem',
-                                  borderColor: st.notes ? 'var(--accent)' : undefined,
-                                }}
-                                onClick={() =>
-                                  setNoteModal({
-                                    problemId: p.id,
-                                    title: p.title,
-                                    text: st.notes || '',
-                                  })
-                                }
-                              >
-                                <FileText size={13} />
-                                {st.notes ? 'Edit' : 'Note'}
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                              </div>
+                            </div>
+                          </button>
+
+                          {isSubOpen && (
+                            <div className="problem-table-wrap">
+                              <table className="problem-table">
+                                <thead>
+                                  <tr>
+                                    <th style={{ width: 54 }}>Done</th>
+                                    <th>Problem (Direct LC / GFG Link)</th>
+                                    <th style={{ width: 100 }}>Video</th>
+                                    <th style={{ width: 95 }}>Blog</th>
+                                    <th style={{ width: 105 }}>C++ Sol</th>
+                                    <th style={{ width: 95 }}>Difficulty</th>
+                                    <th style={{ width: 80 }}>Bookmark</th>
+                                    <th style={{ width: 80 }}>Notes</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {sg.items.map((p) => {
+                                    const st = progress[p.id] || {};
+                                    return (
+                                      <tr
+                                        key={p.id}
+                                        className={st.solved ? 'row-solved' : ''}
+                                      >
+                                        <td>
+                                          <button
+                                            className={`check-btn ${
+                                              st.solved ? 'checked' : ''
+                                            }`}
+                                            onClick={() => onToggleSolve(p.id)}
+                                            aria-label={`Mark ${p.title} solved`}
+                                          >
+                                            {st.solved && (
+                                              <Check size={14} strokeWidth={3} />
+                                            )}
+                                          </button>
+                                        </td>
+                                        <td>
+                                          <div
+                                            style={{
+                                              display: 'flex',
+                                              alignItems: 'center',
+                                              gap: 8,
+                                              flexWrap: 'wrap',
+                                            }}
+                                          >
+                                            <a
+                                              href={p.practiceLink}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              style={{ fontWeight: 600 }}
+                                              className="problem-title-link"
+                                            >
+                                              {p.title}
+                                            </a>
+                                            {p.lcLink && (
+                                              <a
+                                                href={p.lcLink}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="link-pill lc"
+                                                style={{
+                                                  padding: '2px 7px',
+                                                  fontSize: '0.7rem',
+                                                }}
+                                              >
+                                                LC <ExternalLink size={10} />
+                                              </a>
+                                            )}
+                                            {p.gfgLink && (
+                                              <a
+                                                href={p.gfgLink}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="link-pill lc"
+                                                style={{
+                                                  padding: '2px 7px',
+                                                  fontSize: '0.7rem',
+                                                }}
+                                              >
+                                                GFG <ExternalLink size={10} />
+                                              </a>
+                                            )}
+                                            {!p.lcLink && !p.gfgLink && (
+                                              <a
+                                                href={p.practiceLink}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="link-pill lc"
+                                                style={{
+                                                  padding: '2px 7px',
+                                                  fontSize: '0.7rem',
+                                                }}
+                                              >
+                                                {p.platform}{' '}
+                                                <ExternalLink size={10} />
+                                              </a>
+                                            )}
+                                          </div>
+                                        </td>
+                                        <td>
+                                          <a
+                                            href={p.ytLink}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="link-pill yt"
+                                          >
+                                            <Youtube size={14} /> Video
+                                          </a>
+                                        </td>
+                                        <td>
+                                          <a
+                                            href={
+                                              p.blogLink ||
+                                              `https://takeuforward.org/?s=${encodeURIComponent(
+                                                p.title
+                                              )}`
+                                            }
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="link-pill blog"
+                                          >
+                                            <BookOpen size={13} /> Blog
+                                          </a>
+                                        </td>
+                                        <td>
+                                          <button
+                                            className="icon-btn"
+                                            style={{
+                                              padding: '5px 9px',
+                                              fontSize: '0.78rem',
+                                            }}
+                                            onClick={() => {
+                                              setCopied(false);
+                                              setSolutionModal(p);
+                                            }}
+                                          >
+                                            <Code2 size={13} /> C++
+                                          </button>
+                                        </td>
+                                        <td>
+                                          <span
+                                            className={`badge badge-${p.difficulty.toLowerCase()}`}
+                                          >
+                                            {p.difficulty}
+                                          </span>
+                                        </td>
+                                        <td>
+                                          <button
+                                            className={`star-btn ${
+                                              st.revision ? 'active' : ''
+                                            }`}
+                                            onClick={() => onToggleRevision(p.id)}
+                                            title="Mark for revision"
+                                          >
+                                            <Star
+                                              size={18}
+                                              fill={
+                                                st.revision ? '#fbbf24' : 'none'
+                                              }
+                                            />
+                                          </button>
+                                        </td>
+                                        <td>
+                                          <button
+                                            className="icon-btn"
+                                            style={{
+                                              padding: '5px 9px',
+                                              fontSize: '0.78rem',
+                                              borderColor: st.notes
+                                                ? 'var(--accent)'
+                                                : undefined,
+                                            }}
+                                            onClick={() =>
+                                              setNoteModal({
+                                                problemId: p.id,
+                                                title: p.title,
+                                                text: st.notes || '',
+                                              })
+                                            }
+                                          >
+                                            <FileText size={13} />
+                                            {st.notes ? 'Edit' : 'Note'}
+                                          </button>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
           );
         })}
