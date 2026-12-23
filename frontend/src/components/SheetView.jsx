@@ -538,19 +538,18 @@ export default function SheetView({
                                           </a>
                                         </td>
                                         <td>
-                                          <a
-                                            href={
-                                              p.blogLink ||
-                                              `https://takeuforward.org/?s=${encodeURIComponent(
-                                                p.title
-                                              )}`
-                                            }
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="link-pill blog"
-                                          >
-                                            <BookOpen size={13} /> Blog
-                                          </a>
+                                          {p.blogLink ? (
+                                            <a
+                                              href={p.blogLink}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              className="link-pill blog"
+                                            >
+                                              <BookOpen size={13} /> Blog
+                                            </a>
+                                          ) : (
+                                            <span style={{ color: 'var(--text-dim)', fontSize: '0.8rem' }}>—</span>
+                                          )}
                                         </td>
                                         <td>
                                           <button

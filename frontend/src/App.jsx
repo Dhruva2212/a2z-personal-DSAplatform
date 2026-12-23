@@ -22,7 +22,7 @@ const STORAGE_KEYS = {
   theme: 'a2z_theme',
   user: 'a2z_user',
   schedule: 'a2z_schedule',
-  problems: 'a2z_problems_v4',
+  problems: 'a2z_problems_v5',
   progress: 'a2z_progress',
   activity: 'a2z_activity',
 };
