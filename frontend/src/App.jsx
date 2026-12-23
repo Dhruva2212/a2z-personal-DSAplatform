@@ -268,7 +268,11 @@ export default function App() {
       <header className="navbar">
         <div className="container navbar-inner">
           <div className="brand" onClick={() => setTab('home')}>
-            <div className="brand-badge">A2Z</div>
+            <img
+              src="/logo.jpg"
+              alt="A2Z DSA Arena"
+              style={{ width: 36, height: 36, borderRadius: 10, objectFit: 'cover' }}
+            />
             <span>Striver A2Z Arena</span>
           </div>
 
