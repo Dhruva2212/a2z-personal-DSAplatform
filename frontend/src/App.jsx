@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { INITIAL_PROBLEMS, INITIAL_SCHEDULE } from './data/a2zData';
 import { addDaysISO, getTodayISO } from './utils/dateUtils';
+import { api, getToken, setToken } from './api';
 import LandingPage from './components/LandingPage';
 import SheetView from './components/SheetView';
 import ScheduleView from './components/ScheduleView';
@@ -71,6 +72,31 @@ export default function App() {
     localStorage.setItem(STORAGE_KEYS.activity, JSON.stringify(activityMap));
   }, [activityMap]);
 
+  useEffect(() => {
+    if (!user || !getToken()) return;
+    api
+      .getState()
+      .then((data) => {
+        if (data.schedule?.length) setSchedule(data.schedule);
+        if (data.progress) setProgress(data.progress);
+        if (data.activityMap) setActivityMap(data.activityMap);
+        if (data.customProblems?.length) {
+          setProblems([...INITIAL_PROBLEMS, ...data.customProblems]);
+        }
+      })
+      .catch(() => {
+        setToken('');
+        setUser(null);
+      });
+  }, [user]);
+
+  const syncSchedule = (nextSchedule) => {
+    setSchedule(nextSchedule);
+    if (user && getToken()) {
+      api.saveSchedule(nextSchedule).catch(console.error);
+    }
+  };
+
   const handleToggleSolve = (problemId) => {
     const todayISO = getTodayISO();
     const wasSolved = Boolean(progress[problemId]?.solved);
@@ -93,6 +119,10 @@ export default function App() {
         [todayISO]: { ...cur, solved: nextCount },
       };
     });
+
+    if (user && getToken()) {
+      api.toggleSolve(problemId, todayISO).catch(console.error);
+    }
   };
 
   const handleToggleRevision = (problemId) => {
@@ -103,6 +133,10 @@ export default function App() {
         revision: !prev[problemId]?.revision,
       },
     }));
+
+    if (user && getToken()) {
+      api.toggleRevision(problemId).catch(console.error);
+    }
   };
 
   const handleSaveNote = (problemId, notes) => {
@@ -113,6 +147,10 @@ export default function App() {
         notes,
       },
     }));
+
+    if (user && getToken()) {
+      api.saveNote(problemId, notes).catch(console.error);
+    }
   };
 
   const handleToggleTodayTarget = (dateISO) => {
@@ -123,43 +161,48 @@ export default function App() {
         [dateISO]: { ...cur, targetDone: !cur.targetDone },
       };
     });
+
+    if (user && getToken()) {
+      api.toggleTarget(dateISO).catch(console.error);
+    }
   };
 
   const handleAddProblem = (prob) => {
     setProblems((prev) => [...prev, prob]);
+    if (user && getToken()) {
+      api.addCustomProblem(prob).catch(console.error);
+    }
   };
 
   const handleUpdateTopic = (id, patch) => {
-    setSchedule((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, ...patch } : t))
-    );
+    const next = schedule.map((t) => (t.id === id ? { ...t, ...patch } : t));
+    syncSchedule(next);
   };
 
   const handleMoveTopic = (index, dir) => {
-    setSchedule((prev) => {
-      const next = [...prev];
-      const target = index + dir;
-      if (target < 0 || target >= next.length) return prev;
-      [next[index], next[target]] = [next[target], next[index]];
-      return next.map((t, i) => ({ ...t, order: i + 1 }));
-    });
+    const next = [...schedule];
+    const target = index + dir;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    syncSchedule(next.map((t, i) => ({ ...t, order: i + 1 })));
   };
 
   const handleDeleteTopic = (id) => {
     if (!window.confirm('Delete this topic from your schedule?')) return;
-    setSchedule((prev) =>
-      prev.filter((t) => t.id !== id).map((t, i) => ({ ...t, order: i + 1 }))
-    );
+    const next = schedule
+      .filter((t) => t.id !== id)
+      .map((t, i) => ({ ...t, order: i + 1 }));
+    syncSchedule(next);
   };
 
   const handleAddTopic = () => {
     const last = schedule[schedule.length - 1];
     const nextDate = last ? addDaysISO(last.endDate, 1) : getTodayISO();
-    setSchedule((prev) => [
-      ...prev,
+    syncSchedule([
+      ...schedule,
       {
         id: `topic-${Date.now()}`,
-        order: prev.length + 1,
+        order: schedule.length + 1,
         name: 'New Topic',
         startDate: nextDate,
         endDate: nextDate,
@@ -168,8 +211,8 @@ export default function App() {
   };
 
   const handleShiftAllDates = (days) => {
-    setSchedule((prev) =>
-      prev.map((t) => ({
+    syncSchedule(
+      schedule.map((t) => ({
         ...t,
         startDate: addDaysISO(t.startDate, days),
         endDate: addDaysISO(t.endDate, days),
@@ -185,7 +228,7 @@ export default function App() {
     ) {
       return;
     }
-    setSchedule(INITIAL_SCHEDULE);
+    syncSchedule(INITIAL_SCHEDULE);
   };
 
   const handleExport = () => {
@@ -276,7 +319,10 @@ export default function App() {
             {user ? (
               <button
                 className="icon-btn"
-                onClick={() => setUser(null)}
+                onClick={() => {
+                  setToken('');
+                  setUser(null);
+                }}
                 title={`Signed in as ${user.email} (click to sign out)`}
               >
                 <LogOut size={15} /> {user.name.split(' ')[0]}

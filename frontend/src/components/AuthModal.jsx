@@ -1,5 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { api, setToken } from '../api';
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
 export default function AuthModal({ onClose, onAuthSuccess }) {
   const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
@@ -7,8 +10,51 @@ export default function AuthModal({ onClose, onAuthSuccess }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const googleBtnRef = useRef(null);
 
-  const handleSubmit = (e) => {
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID) return;
+
+    const initGoogle = () => {
+      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: async (response) => {
+          try {
+            setLoading(true);
+            const data = await api.googleLogin(response.credential);
+            setToken(data.token);
+            onAuthSuccess(data.user);
+            onClose();
+          } catch (err) {
+            setError(err.message);
+          } finally {
+            setLoading(false);
+          }
+        },
+      });
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 400,
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      initGoogle();
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = initGoogle;
+    document.body.appendChild(script);
+  }, [onAuthSuccess, onClose]);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!email.trim() || !password.trim()) {
       setError('Please enter both email and password.');
@@ -18,26 +64,27 @@ export default function AuthModal({ onClose, onAuthSuccess }) {
       setError('Password must be at least 6 characters.');
       return;
     }
-    const displayName =
-      mode === 'signup' && name.trim()
-        ? name.trim()
-        : email.split('@')[0];
-
-    onAuthSuccess({
-      name: displayName,
-      email: email.trim(),
-      provider: 'email',
-    });
-    onClose();
+    try {
+      setLoading(true);
+      setError('');
+      const data =
+        mode === 'signup'
+          ? await api.register(name.trim() || email.split('@')[0], email.trim(), password)
+          : await api.login(email.trim(), password);
+      setToken(data.token);
+      onAuthSuccess(data.user);
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Authentication failed.');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleGoogle = () => {
-    onAuthSuccess({
-      name: 'Dhruva Bhatiya',
-      email: 'google-user@gmail.com',
-      provider: 'google',
-    });
-    onClose();
+  const handleFallbackGoogleClick = () => {
+    setError(
+      'To enable Continue with Google, add VITE_GOOGLE_CLIENT_ID in frontend/.env and GOOGLE_CLIENT_ID in backend/.env.'
+    );
   };
 
   return (
@@ -57,15 +104,19 @@ export default function AuthModal({ onClose, onAuthSuccess }) {
           </button>
         </div>
 
-        <button className="google-btn" type="button" onClick={handleGoogle}>
-          <svg width="18" height="18" viewBox="0 0 24 24">
-            <path
-              fill="#EA4335"
-              d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.5 14.6 2.6 12 2.6 6.8 2.6 2.6 6.8 2.6 12s4.2 9.4 9.4 9.4c5.4 0 9-3.8 9-9.1 0-.6-.1-1.1-.2-1.6H12z"
-            />
-          </svg>
-          Continue with Google
-        </button>
+        {GOOGLE_CLIENT_ID ? (
+          <div ref={googleBtnRef} style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }} />
+        ) : (
+          <button className="google-btn" type="button" onClick={handleFallbackGoogleClick}>
+            <svg width="18" height="18" viewBox="0 0 24 24">
+              <path
+                fill="#EA4335"
+                d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.5 14.6 2.6 12 2.6 6.8 2.6 2.6 6.8 2.6 12s4.2 9.4 9.4 9.4c5.4 0 9-3.8 9-9.1 0-.6-.1-1.1-.2-1.6H12z"
+              />
+            </svg>
+            Continue with Google
+          </button>
+        )}
 
         <div className="divider">or continue with email</div>
 
@@ -114,8 +165,8 @@ export default function AuthModal({ onClose, onAuthSuccess }) {
             </p>
           )}
 
-          <button className="btn-primary" style={{ width: '100%' }} type="submit">
-            {mode === 'signin' ? 'Sign In' : 'Create Account'}
+          <button className="btn-primary" style={{ width: '100%' }} type="submit" disabled={loading}>
+            {loading ? 'Please wait...' : mode === 'signin' ? 'Sign In' : 'Create Account'}
           </button>
         </form>
 
@@ -130,7 +181,10 @@ export default function AuthModal({ onClose, onAuthSuccess }) {
           {mode === 'signin' ? "Don't have an account? " : 'Already have an account? '}
           <button
             type="button"
-            onClick={() => setMode(mode === 'signin' ? 'signup' : 'signin')}
+            onClick={() => {
+              setMode(mode === 'signin' ? 'signup' : 'signin');
+              setError('');
+            }}
             style={{
               background: 'none',
               border: 'none',
